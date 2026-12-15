@@ -11,19 +11,20 @@
 > * **No Warranty:** This software is provided **"AS IS"**, without warranty of any kind, express or implied. You may use it strictly for **testing and evaluation purposes** at your own sole risk.
 
 # githubtemplatego / templatego (0.1.3)
-
 TODO: Once you have renamed the template using scripts/rename-me.sh, update and complete this README.md following the TODO instructions.
 
 TODO: Update the badges and descriptions in this section to reflect the final application's purpose and functionality, without changing the formatting or structure. Keep the menu sections as they are.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/rust-stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust stable">
-  <img src="https://img.shields.io/crates/v/githubtemplatego?style=flat-square" alt="crates.io">
+  <img src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.22+">
+  <img src="https://img.shields.io/github/v/release/Ogekuri/GitHub-Template-Go?style=flat-square" alt="GitHub release">
+
   <img src="https://img.shields.io/badge/license-GPL--3.0-491?style=flat-square" alt="License: GPL-3.0">
   <img src="https://img.shields.io/badge/platform-Linux-6A7EC2?style=flat-square&logo=terminal&logoColor=white" alt="Platforms">
 </p>
 <p align="center">
-<strong>GitHub template for Go app published on crates.io.</strong><br>A Rust CLI application shipped as a cargo-installable crate with crates.io OIDC Trusted Publishing release automation. It provides management commands for upgrade, uninstall, and version reporting; an automatic new-version check throttled by an idle-time cache; self-upgrade from crates.io or from the GitHub <code>develop</code> branch via <code>--develop</code>; a dual-source version report (installed / crates.io / GitHub); and a JSON configuration CLI (<code>version_check:disable-version-check</code>) with schema validation and atomic persistence.
+<strong>GitHub template for Go app</strong><br>One command-line interface, two executable names, and a shared JSON configuration. Install a tagged release through the Go module proxy or test the latest development branch directly from GitHub.
+
 </p>
 
 <p align="center">
@@ -40,102 +41,63 @@ TODO: Update the badges and descriptions in this section to reflect the final ap
 </p>
 
 # Feature Highlights
-
 TODO: Complete this section with a brief, easy-to-read paragraph. It must contain a bulleted list summarizing the main features of the application that provide the greatest value to the user.
 
-- **Published on crates.io**: install with `cargo install githubtemplatego`; the package ships two binaries, `githubtemplatego` (long name) and `templatego` (short name), exposing the identical CLI.
-- **Dual-source version report** (`--ver` / `--version`): installed, latest crates.io, and latest GitHub versions in aligned columns.
-- **Automatic new-version check** before every run, throttled by an idle-time cache so no redundant network calls are made; switchable off through the configuration parameter `version_check:disable-version-check`.
-- **Self-upgrade** from crates.io (`--upgrade`), forced full re-download (`--force`), or the GitHub `develop` branch (`--develop`).
-- **One-command removal** (`--uninstall`) — on non-Linux systems the exact manual command is printed instead.
-- **Colored console notifications** (bright green for availability, bright red for errors), hardcoded in the embedded internal color JSON of `src/githubtemplatego/colors.rs`.
-- **Configuration CLI** (`--get`, `--set`, `--unset`, `--print`, `--info`, `--print-raw`) with schema validation and atomic persistence.
-- **Release automation**: a GitHub release for every version tag and OIDC Trusted Publishing to crates.io for `master` tags.
+- Run the same commands as `githubtemplatego` or `templatego`.
+- Compare the installed version with the Go module proxy and GitHub Releases.
+- Upgrade from a stable tag or from the `develop` branch on Linux.
+- Inspect configuration values, see examples and change settings atomically.
+- Build checksummed binaries and source archives with one script.
 
 # Quick Start
-
 TODO: Complete this section with a paragraph with the information needed for the immediate bring-up of the application to simplify first-time use. The described process must follow the flow: Installation -> Configuration -> Execution. Instructions must be clear and simple: OMIT all optional configuration details (which will go in the User's Guide).
 
-1. **Install** the tool from crates.io:
+Install both commands from a tagged release. Add the Go binary directory to your PATH. The default configuration works immediately.
 
-   ```bash
-   cargo install githubtemplatego
-   ```
-
-2. **Configure** — optional: the application works out of the box with sensible defaults (bright green availability notes, bright red error notes, automatic version check enabled). Customization is described in the [User's Guide](#users-guide).
-
-3. **Execute**:
-
-   ```bash
-   githubtemplatego --help
-   githubtemplatego --ver
-   ```
+```bash
+GOPROXY=https://proxy.golang.org go install github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@latest github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@latest
+githubtemplatego --help
+templatego --print
+```
 
 # Requirements
-
 TODO: Complete this section with a list of prerequisites necessary for installing, configuring, or running the application, including dependencies on third-party applications or external services.
 
-- **Rust toolchain (`cargo`)** — required to install, upgrade, uninstall, or run the tool locally from the repository.
-- **`git`** — required only to install the development source with `--develop`, and by the repository tooling scripts.
-- **Network access** — outbound HTTPS to `crates.io` (version check, upgrades) and `api.github.com` (latest-release query for the `--ver` report and `--develop` channel). The first local run through `scripts/githubtemplatego.sh` also downloads the locked dependencies once (`cargo fetch --locked`); later runs work offline through `cargo run --frozen`.
-- **Linux** — required for the `--upgrade` and `--uninstall` side effects; on any other platform the tool prints a warning and the exact manual command.
-- **ANSI-capable terminal** — required for colored notifications.
+- Go 1.22 or later for installing, upgrading, uninstalling or building from source.
+- Git for direct development installs and repository tooling.
+- HTTPS access to the Go proxy, Go checksum database and GitHub for downloads and online checks.
+- Linux for automatic upgrades and removal. Other systems display manual instructions.
+- Bash and GNU tools for repository scripts. The pre-release script also requires `cli-usereq`.
 
 # User's Guide
-
 TODO: Complete this section with a description of detail in depth the installation, execution, and removal mechanisms of the application (Install/Uninstall). Include in this section all advanced configuration and customization aspects not described in the Quick Start.
 
-## Install from crates.io (primary method)
+## Install a stable release
 
 ```bash
-cargo install githubtemplatego
+GOPROXY=https://proxy.golang.org go install github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@latest github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@latest
 ```
 
-Upgrade and uninstall:
+The executables go in `go env GOBIN` when configured. Otherwise Go uses the first directory from `go env GOPATH` followed by `/bin`, typically `$HOME/go/bin`. For a standalone installation, verify the release checksums with `sha256sum -c SHA256SUMS`, unpack the matching binary bundle and put its `bin` directory on PATH.
+
+## Install from GitHub for development
 
 ```bash
-githubtemplatego --upgrade
-cargo uninstall githubtemplatego
-```
-
-## Cargo alternative installation
-
-Install through plain cargo from a git source or a local checkout:
-
-```bash
-# Install from the development branch of the GitHub repository
-cargo install --git https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop
-
-# Install from a local clone
-cargo install githubtemplatego --force --path .
-```
-
-## Install and upgrade from GitHub (non-primary development channel)
-
-A dedicated, non-primary distribution channel hosts intermediate and test releases on GitHub: `https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go`.
-
-```bash
-# Install from the GitHub repository
-cargo install --git https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop
-
-# Upgrade to the head of the GitHub develop branch (`--dev` is an alias of `--develop`)
-githubtemplatego --upgrade --dev
+GOPROXY=direct go install github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@develop github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@develop
 githubtemplatego --upgrade --develop
-
-# Forced full re-download and reinstallation variants
-githubtemplatego --upgrade --force
-githubtemplatego --upgrade --develop --force
 ```
 
-`--upgrade --dev` and `--upgrade --develop` always install the head of the GitHub `develop` branch. The `--ver` report shows the GitHub release channel in the `Latest @ GitHub` row, which comes from the latest release tag of any branch and can therefore differ from the `develop` head.
+Both commands resolve the head of the GitHub `develop` branch directly. Use `--upgrade` alone to return to the stable channel.
 
 ## Run locally from the repository
 
 ```bash
 ./scripts/githubtemplatego.sh --help
+go run ./cmd/templatego --info
+go install ./cmd/...
 ```
 
-The launcher resolves the repository root and delegates to `cargo run --frozen --manifest-path <root>/Cargo.toml --bin githubtemplatego -- <arguments>`, so the tracked `Cargo.lock` is never rewritten. Because the frozen run is offline, the launcher first probes the local cargo cache (`cargo fetch --frozen`); when a `Cargo.lock` dependency is missing it downloads the locked dependency set once with `cargo fetch --locked` (network access is required only for that download and `Cargo.lock` stays unchanged), and when the download is impossible it prints the recovery command on stderr and exits non-zero. Launcher progress goes to stderr only, so stdout is always the exact CLI output.
+The launcher runs `go run -mod=readonly ./cmd/githubtemplatego` from the repository root with your arguments. The first run may download dependencies.
 
 ## Command reference
 
@@ -171,7 +133,7 @@ Prints the three-row report with aligned version columns and always refreshes th
 
 ```text
 Current Installed  : X1.Y1.Z1
-Latest @ crates.io : X2.Y2.Z2
+Latest @ Go proxy  : X2.Y2.Z2
 Latest @ GitHub    : X3.Y3.Z3
 ```
 
@@ -181,26 +143,22 @@ A failed source prints `unknown (<reason>)` in place of the version, with a brig
 
 | Command | Executed command |
 | --- | --- |
-| `--upgrade` | `cargo install githubtemplatego` |
-| `--upgrade --force` | `cargo install githubtemplatego --force` |
-| `--upgrade --develop` | `cargo install --git https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop` |
-| `--upgrade --develop --force` | `cargo install --force --git https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop` |
+| `--upgrade` | `GOPROXY=https://proxy.golang.org go install github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@latest github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@latest` |
+| `--upgrade --force` | `GOPROXY=https://proxy.golang.org go install -a -modcacherw github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@latest github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@latest` |
+| `--upgrade --develop` | `GOPROXY=direct go install github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@develop github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@develop` |
+| `--upgrade --develop --force` | `GOPROXY=direct go install -a -modcacherw github.com/Ogekuri/GitHub-Template-Go/cmd/githubtemplatego@develop github.com/Ogekuri/GitHub-Template-Go/cmd/templatego@develop` |
 
-Every forced variant executes its non-forced argv with one additional `--force` flag (A-16), and `--upgrade --dev` selects the same argv as `--upgrade --develop`. On non-Linux operating systems nothing is executed: the tool prints a warning and the matching manual command from the table. `--dev` and `--develop` are accepted exclusively as `--upgrade` modifiers; any other combination falls back to the normal dispatch behavior.
+`--dev` is an alias of `--develop`. Forced installs use a fresh temporary `GOMODCACHE` and rebuild dependencies. The CLI removes the temporary cache after installation. On other platforms it prints the corresponding manual command.
 
-### `--uninstall` (Linux)
+### Uninstall
 
-```bash
-githubtemplatego --uninstall
-```
-
-Executes `cargo uninstall githubtemplatego` on Linux; on any other platform it prints a warning and the manual command `cargo uninstall githubtemplatego`.
+Run `githubtemplatego --uninstall` on Linux. It checks both Go binaries' package paths before deleting either file. Configuration and cache files remain in place. For a manually unpacked release, delete the two binaries from the directory where you installed them.
 
 ## Configuration
 
 ### Configuration file
 
-The global configuration lives at `$HOME/.config/githubtemplatego/config.json`. It is created with the schema defaults on the first configuration command and every update is validated against the schema and persisted atomically (the previous file is preserved if any step fails). No project-local configuration layer exists.
+The global configuration lives at `$HOME/.config/githubtemplatego/config.json`. The first configuration command creates an empty JSON object. Only overrides are stored. Setting a default or unsetting a value removes the override. Updates are validated and saved atomically. No project-local configuration layer exists.
 
 ### Configuration schema
 
@@ -238,7 +196,7 @@ On any configuration failure the tool exits with code `1`, prints a diagnostic o
 
 ### Notification colors (hardcoded)
 
-Notification colors are not configurable. All colors live in one embedded internal JSON document (`COLOR_CONFIG_JSON`) inside `src/githubtemplatego/colors.rs`:
+Notification colors are not configurable. All colors live in one embedded internal JSON document in `src/cli/colors.json`:
 
 - `notifications` assigns the new-version color `bright_green` (ANSI SGR 92) and the error color `bright_red` (ANSI SGR 91).
 - `palette` maps every color token to its ANSI SGR prefix: `bright_green` (92), `bright_red` (91), `bright_yellow` (93), `bright_blue` (94), `bright_magenta` (95), `bright_cyan` (96), `bright_white` (97).
@@ -246,7 +204,6 @@ Notification colors are not configurable. All colors live in one embedded intern
 Both colors drive the version-check notifications; no CLI option, configuration parameter, or environment variable can alter them. Likewise the version-check endpoint, timeout, and idle-delays are hardcoded and are not part of the configuration schema.
 
 # Documentation
-
 TODO: Complete this section with all information that cannot be placed in the other sections due to requirement incompatibilities (e.g., architectural notes, design, etc.). Information must be well-organized into logical sub-sections (H2, H3), in the most appropriate order and following documentation best practices.
 
 ## Automatic version check
@@ -254,66 +211,56 @@ TODO: Complete this section with all information that cannot be placed in the ot
 On every invocation the tool runs an online new-version check **before** argument parsing. The check is throttled by an idle-time cache:
 
 - Cache file: `$HOME/.cache/githubtemplatego/check_version_idle-time.json`.
-- The HTTPS request to `https://crates.io/api/v1/crates/githubtemplatego` runs only when the cache file is absent or the cached idle-time has elapsed (2-second timeout).
+- The HTTPS request to `https://proxy.golang.org/<escaped-module>/@latest` runs only when the cache file is absent or the cached idle-time has elapsed (2-second timeout).
 - A successful check refreshes the cache with a 3600-second idle-delay; a failed check (HTTP 429, 503, timeout, network error) reports a bright red error note and backs off with an 86400-second idle-delay.
 - Setting `version_check:disable-version-check` to `yes` skips the automatic check entirely (no request, no cache write); an absent or malformed configuration file keeps the check enabled.
-- `--ver` and `--version` bypass the gate and always query both sources (the crates.io API and `https://api.github.com/repos/Ogekuri/Ogekuri/GitHub-Template-Go/releases/latest`), regardless of the switch.
+- `--ver` and `--version` bypass the gate and always query both sources (the Go module proxy and `https://api.github.com/repos/Ogekuri/GitHub-Template-Go/releases/latest`), regardless of the switch.
 
 ## Repository tooling scripts
 
-| Script | Purpose |
-| --- | --- |
-| `scripts/githubtemplatego.sh` | Local-run launcher delegating to `cargo run --frozen --manifest-path <root>/Cargo.toml --bin githubtemplatego -- <arguments>`; prefetches the locked dependencies with `cargo fetch --locked` when the cargo cache is incomplete and reports the recovery command otherwise. |
-| `scripts/build.sh` | Pre-built distribution packager: cleans the generated state, removes stale `target/package/*.crate`, runs `cargo build --release` and `cargo package --no-verify`, and assembles `dist/` with the bundle archive `githubtemplatego-<version>-<triple>.tar.gz` (`bin/githubtemplatego`, `bin/templatego`, `README.md`, `LICENSE`), the `.crate` archive, and `SHA256SUMS`. |
-| `scripts/clean.sh` | Removes every repository-internal execution-generated temporary artifact, restores the canonical startup state, and preserves the tracked `dist/` build artifacts. |
-| `scripts/pre-release-check.sh` | Fail-fast release verification (shell syntax, `cargo check --all-targets`, `cargo test`, out-of-tree build, artifact validation) with baseline-guarded cleanup. |
-| `scripts/rename-me.sh` | One-shot template instantiation: renames a copy of the template across file contents, filenames, and paths. |
-
-`scripts/clean.sh` removes every `target/` directory at any depth, the `*.profraw` coverage raw data files, and the `lcov.info`, `cobertura.xml`, and `tarpaulin-report.html` coverage reports, preserving the `dist/` distribution directory with its tracked build artifacts. It is idempotent (absent targets are a successful no-op), never touches tracked files, untracked user files, `$HOME` application data, and never runs destructive git commands.
-
-```bash
-# Remove all execution-generated temporary artifacts
-./scripts/clean.sh
-
-# Build from the canonical cleaned state (also via clean.sh)
-./scripts/build.sh
-```
+- `scripts/clean.sh` removes generated target directories and coverage files while preserving the tracked release files in `dist/`.
+- `scripts/build.sh` cleans first, then produces a host binary bundle, a source archive and `SHA256SUMS` under `dist/`.
+- `scripts/pre-release-check.sh` verifies source, shell scripts, tests and a temporary build, then compares the repository status with its initial state.
 
 ## Release automation
 
-For every canonical version tag `vX.Y.Z` the release workflow (`.github/workflows/release-cargo.yml`) builds the pre-built distribution artifacts from the repository tree at the tagged commit through `scripts/build.sh` (the only build step), publishes `dist/` as a workflow artifact, and attaches every `dist/` file (bundle archive, `.crate` archive, `SHA256SUMS`) to the GitHub release for the direct GitHub distribution; when the tag belongs to `master`, the same source tree is published to crates.io through OIDC Trusted Publishing (`cargo publish` with the `id-token: write` permission). No pre-release check script runs inside the workflow; runners are pinned to `ubuntu-24.04` and every JavaScript action is pinned to a Node24-or-later major version.
+Create canonical tags such as `v0.1.3` **only on master** and match the `Version` constant in `src/cli/core.go`. Public Go proxies can discover tags independently of GitHub Actions, so a stable tag on another branch could also be selected by `@latest`. Keep development builds on the untagged `develop` branch.
+
+The [release workflow](.github/workflows/release-golang.yml) checks the version, runs `scripts/build.sh` on the tagged commit and attaches all three assets to the GitHub release. When the commit belongs to master, it requests indexing through `GOPROXY=https://proxy.golang.org go list -m "$module@$GITHUB_REF_NAME"`. A new module must be publicly accessible before installation through the proxy.
 
 ## Using this repository as a template
 
-This repository doubles as the GitHub template [`Ogekuri/Ogekuri/GitHub-Template-Go`](https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go) for new Rust applications. Template initialization extracts a skeleton bundle into the working directory and resolves seven keywords (`%AUTHOR%`, `%DESCRIPTION%`, `%PROGRAM%`, `%SHORTNAME%`, `%SRCDIR%`, `%OWNER%`, `%REPOSITORY%`) across the repository files, then renames the skeleton script and module directories to the substituted names. The copied template is then instantiated under its final identity with `scripts/rename-me.sh`, which replaces the template identity strings across file contents, filenames, and paths and removes itself after a successful rename. The full procedure is specified in `usereq/docs/REQUIREMENTS.md`.
+Run the following command in a fresh copy. Pass either `owner/repository` or a bare repository name with `--owner`. The publish name labels the release workflow independently of the executable name.
+
+```bash
+./scripts/rename-me.sh --description "Example CLI" --program examplecli --shortname excli --repository example/example-cli --publishname example-cli --author "Example Author"
+```
+
+The script updates module paths, imports, commands, tests and documentation. It leaves itself available for review. Rebuild `dist/` in the new Git repository before distributing the renamed application.
 
 ## Development and testing
 
 ```bash
-# Run the unit-test suite
-cargo test
-
-# Run the heavy repository-tooling sandbox tests
-cargo test -- --ignored
-
-# Full release-readiness verification (fail-fast, leaves no artifacts)
+go vet ./...
+go test ./...
 ./scripts/pre-release-check.sh
 ```
 
-The test suite covers the help screen, version report, management-command argv variants, the gated version check and its cache, the configuration CLI and renderer, the release-workflow contract, the repository scripts, and the packaging metadata.
+Tests use isolated configuration directories, simulated version responses and temporary copies of the repository.
+
+For a package-aware static analysis pass, run `staticcheck ./...` at the module root. The default Go checker in `cli-usereq` 0.82.0 analyzes one file at a time and may report undefined symbols from sibling files when Staticcheck is on PATH.
 
 # License
-
 TODO: Review all information regarding the application's usage license.
 
-This project is licensed under the **GNU General Public License v3.0 only** (SPDX identifier `GPL-3.0-only`), as declared in `Cargo.toml`. The full license text is available in the [`LICENSE`](LICENSE) file.
+This project is licensed under the **GNU General Public License v3.0 only** (SPDX identifier `GPL-3.0-only`). The full license text is available in the [`LICENSE`](LICENSE) file.
 
 Copyright (c) Francesco Rolando.
 
 # Acknowledgments
-
 TODO: Complete with acknowledgments to the authors of the projects/programs from which the application was derived and/or drew inspiration.
 
-- **[Rust](https://www.rust-lang.org/)** and **[Cargo](https://doc.rust-lang.org/cargo/)** — the language and the packaging and distribution backbone of this template.
+- [Go](https://go.dev/) and [uniseg](https://github.com/rivo/uniseg) provide the toolchain and Unicode display-width calculations.
+
 - **[PI-useReq](https://github.com/Ogekuri/PI-useReq)** — the requirement-driven agentic workflow used to specify, implement, and document this repository.
 - **[Shields.io](https://shields.io)** — for the README badges.

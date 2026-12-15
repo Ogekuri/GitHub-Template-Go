@@ -14,8 +14,8 @@
 # *          strings; the optional `--author` and `--owner` default to the
 # *          current template values, so their omission preserves them (a
 # *          source string is active when its target value differs from
-# *          it). Substitution rules are ordered so `githubtemplaterust`
-# *          is replaced before its substring `templaterust` (DES-065).
+# *          it). Substitution rules are ordered so `githubtemplatego`
+# *          is replaced before its substring `templatego` (DES-065).
 # *          Binary files are detected via `grep -I` and skipped; `.git`,
 # *          `target`, `temp`, and every other generated directory are
 # *          pruned (DES-064). After the substitution the script renames
@@ -32,19 +32,13 @@
 # *          manually after success (DES-106). On any failure the script
 # *          terminates non-zero with a diagnostic on stderr (DES-068).
 # * @note The publish-workflow pre-pass substitutes program-name occurrences
-# *       inside `.github/workflows/release-cargo.yml` with `--publishname`
-# *       before the global `program` substitution (DES-067, A-15); the
-# *       current workflow file carries no program-name occurrence, so the
-# *       pre-pass is a no-op until one exists.
+# *       inside `.github/workflows/release-golang.yml` with `--publishname`
+# *       before the global `program` substitution (DES-067, A-15).
 # * @note The script resolves the template root from its own location and
 # *       never invokes git, so it also works on plain copies without a
 # *       `.git` directory (DES-061). `LC_ALL=C` pins a byte-oriented
 # *       locale so the text-file detection and the substitutions are
-# *       deterministic on every host. After a successful rename the
-# *       `Cargo.lock` package name is substituted while its hashes may be
-# *       stale; refreshing it via `cargo update -p <program>` or a plain
-# *       `cargo build` is a post-rename user step outside this script
-# *       (A-14).
+# *       deterministic on every host.
 # * @pre GNU userland with bash, find, grep, sed, mv, rm, mktemp; the
 # *      invocation directory is irrelevant.
 # * @post On success the copy carries the new identity everywhere, one
@@ -73,13 +67,13 @@ export LC_ALL=C
 #/**
 # * @brief Canonical template source strings and publish-workflow anchors.
 # * @details `PROGRAM_SOURCE` anchors the publish-workflow pre-pass
-# *          (DES-067); `PUBLISH_WORKFLOW` is the crates.io publish
+# *          (DES-067); `PUBLISH_WORKFLOW` is the Go publish
 # *          workflow file (A-15, DES-016); the add_rule call order
 # *          realizes DES-065.
 # * @satisfies DES-065 DES-067
 # */
-PROGRAM_SOURCE="githubtemplaterust"
-PUBLISH_WORKFLOW=".github/workflows/release-cargo.yml"
+PROGRAM_SOURCE="githubtemplatego"
+PUBLISH_WORKFLOW=".github/workflows/release-golang.yml"
 
 #/**
 # * @brief Print the parameter usage block on stdout.
@@ -97,12 +91,12 @@ Usage: rename-me.sh --description <text> --program <name> --shortname <name>
 Rename this copy of the template across file contents, filenames, and paths.
 
 Mandatory parameters:
-  --description  Replaces "GitHub template for Rust app".
-  --program      Replaces "githubtemplaterust".
-  --shortname    Replaces "templaterust".
-  --repository   Replaces "GitHub-Template-Rust".
-  --publishname  Replaces the program name inside the crates.io publish
-                 workflow (.github/workflows/release-cargo.yml).
+  --description  Replaces "GitHub template for Go app".
+  --program      Replaces "githubtemplatego".
+  --shortname    Replaces "templatego".
+  --repository   Replaces "Ogekuri/GitHub-Template-Go" (name or owner/name).
+  --publishname  Replaces the program name inside the Go publish
+                 workflow (.github/workflows/release-golang.yml).
 
 Optional parameters:
   --author       Replaces "Francesco Rolando" (default: keep).
@@ -131,12 +125,14 @@ require_value() {
     local flag="$1"
     local value="$2"
     if [ -z "${value}" ]; then
+        usage >&2
         echo "ERROR: Parameter ${flag} requires a non-empty value." >&2
         exit 1
     fi
     case "${value}" in
         *$'\n'* | *$'\r'*)
-            echo "ERROR: Parameter ${flag} must not contain line-break characters." >&2
+            usage >&2
+        echo "ERROR: Parameter ${flag} must not contain line-break characters." >&2
             exit 1
             ;;
     esac
@@ -197,8 +193,8 @@ add_rule() {
 }
 
 #/**
-# * @brief Substitute the program name inside the crates.io publish workflow.
-# * @details Pre-pass over `.github/workflows/release-cargo.yml` replacing
+# * @brief Substitute the program name inside the Go publish workflow.
+# * @details Pre-pass over `.github/workflows/release-golang.yml` replacing
 # *          program-name occurrences with the `--publishname` value before
 # *          the global `program` rule runs (DES-067); an absent file and
 # *          absent occurrences are successful no-ops (A-15).
@@ -324,7 +320,7 @@ rename_paths() {
             continue
         fi
         dir=$(dirname -- "${path}")
-        if [ -e "${dir}/${new_base}" ]; then
+        if [[ "$new_base" == */* || -e "$dir/$new_base" || -L "$dir/$new_base" ]]; then
             echo "ERROR: Rename target already exists: ${dir}/${new_base}" >&2
             exit 1
         fi
@@ -426,6 +422,7 @@ REPOSITORY_VALUE=""
 PUBLISHNAME_VALUE=""
 AUTHOR_VALUE="Francesco Rolando"
 OWNER_VALUE="Ogekuri"
+owner_set=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -489,6 +486,7 @@ while [ "$#" -gt 0 ]; do
                 usage
                 exit 1
             fi
+            owner_set=true
             OWNER_VALUE="$2"
             shift 2
             ;;
@@ -509,6 +507,29 @@ require_value "--program" "${PROGRAM_VALUE}"
 require_value "--shortname" "${SHORTNAME_VALUE}"
 require_value "--repository" "${REPOSITORY_VALUE}"
 require_value "--publishname" "${PUBLISHNAME_VALUE}"
+require_value "--owner" "$OWNER_VALUE"
+require_value "--author" "$AUTHOR_VALUE"
+
+# Normalize the repository before substitution so import paths have one owner.
+if [[ "$REPOSITORY_VALUE" == */* ]]; then
+    repo_owner="${REPOSITORY_VALUE%%/*}"
+    if $owner_set && [[ "$repo_owner" != "$OWNER_VALUE" ]]; then
+        echo "ERROR: --owner conflicts with --repository" >&2
+        exit 1
+    fi
+    OWNER_VALUE="$repo_owner"
+    REPOSITORY_VALUE="${REPOSITORY_VALUE#*/}"
+fi
+for name in "$OWNER_VALUE" "$REPOSITORY_VALUE" "$PROGRAM_VALUE" "$SHORTNAME_VALUE"; do
+    if [[ ! "$name" =~ ^[a-zA-Z0-9_][a-zA-Z0-9._-]*$ ]]; then
+        echo "ERROR: Invalid Go path component: $name" >&2
+        exit 1
+    fi
+done
+if [[ "$PROGRAM_VALUE" == "$SHORTNAME_VALUE" ]]; then
+    echo "ERROR: command names must be distinct" >&2
+    exit 1
+fi
 
 #/**
 # * @brief Resolve the template root from the script location (DES-061).
@@ -547,15 +568,16 @@ ACTIVE_SOURCES=()
 #/**
 # * @brief Build the ordered substitution rules (DES-065).
 # * @details Sequence: description, repository, program, shortname, author,
-# *          owner; `githubtemplaterust` is always replaced before its
-# *          substring `templaterust`, and omitted optional parameters
+# *          owner; `githubtemplatego` is always replaced before its
+# *          substring `templatego`, and omitted optional parameters
 # *          add no rule (DES-063).
 # * @satisfies DES-063 DES-065
 # */
-add_rule "GitHub template for Rust app" "${DESCRIPTION_VALUE}"
-add_rule "GitHub-Template-Rust" "${REPOSITORY_VALUE}"
+add_rule "GitHub template for Go app" "${DESCRIPTION_VALUE}"
+add_rule "Ogekuri/GitHub-Template-Go" "$OWNER_VALUE/$REPOSITORY_VALUE"
+add_rule "GitHub-Template-Go" "${REPOSITORY_VALUE}"
 add_rule "${PROGRAM_SOURCE}" "${PROGRAM_VALUE}"
-add_rule "templaterust" "${SHORTNAME_VALUE}"
+add_rule "templatego" "${SHORTNAME_VALUE}"
 add_rule "Francesco Rolando" "${AUTHOR_VALUE}"
 add_rule "Ogekuri" "${OWNER_VALUE}"
 

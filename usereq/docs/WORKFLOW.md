@@ -1,309 +1,104 @@
 # githubtemplatego Runtime Workflow
 
-Runtime model derived from static analysis of `src/` only. Declaration file
-paths only; no line numbers. Process IDs are stable.
-
 ## Execution Units Index
 
-| ID | Type | Parent process | Role | Entrypoint symbol(s) | Defining file(s) |
+| ID | Type | Parent process | Role | Entrypoint(s) | Defining file(s) |
 | --- | --- | --- | --- | --- | --- |
-| `PROC:main` | process | none (user shell or `scripts/githubtemplatego.sh`) | CLI application process: gated version check followed by management-command and configuration-CLI dispatch | `main` (binary `githubtemplatego`), `main` (binary `templatego`), both calling `run` | `src/main.rs`, `src/bin/templatego.rs`, `src/lib.rs`, `src/githubtemplatego/core.rs`, `src/githubtemplatego/management.rs`, `src/githubtemplatego/version_check.rs`, `src/githubtemplatego/colors.rs`, `src/githubtemplatego/config.rs`, `src/githubtemplatego/config_render.rs` |
-| `PROC:cargo-manage` | process | `PROC:main` | Transient external `cargo` child process executing the crates.io upgrade, the develop upgrade, or the uninstall (Linux only) | cargo CLI argv from `UPGRADE_COMMAND`, `UPGRADE_FORCE_COMMAND`, `UPGRADE_DEVELOP_COMMAND`, `UPGRADE_DEVELOP_FORCE_COMMAND`, or `UNINSTALL_COMMAND` | `src/githubtemplatego/management.rs`, `src/githubtemplatego/core.rs` |
+| `PROC:main` | Process | Shell or launcher | Check versions and dispatch commands | `main`, `cli.Run` | `cmd/githubtemplatego/main.go`, `cmd/templatego/main.go`, `src/cli/core.go` |
+| `PROC:go-manage` | Process | `PROC:main` | Install both programs or locate installed executables on Linux | External Go toolchain | `src/cli/management.go` |
 
-Threads: `PROC:main` — no explicit threads detected. `PROC:cargo-manage` —
-external toolchain process, no threads declared under `src/`.
+No explicit threads detected. The Go runtime manages its own threads.
 
 ## Execution Units
 
 ### PROC:main
 
-- Entrypoint(s): `main` of the `githubtemplatego` binary
-  (`src/main.rs`) and `main` of the `templatego` binary
-  (`src/bin/templatego.rs`); both execute
-  `std::process::exit(githubtemplatego::core::run())`, so the two
-  deployed binaries share one dispatch (`run`, `dispatch`).
-- Lifecycle/trigger: starts on CLI invocation; reads the process
-  arguments, locks stdout and stderr, binds the production
-  `SystemRuntime`, and runs `dispatch`: the gated online version check
-  executes before argument parsing unless the configuration switch
-  `version_check:disable-version-check` equals `yes` (`--ver` and
-  `--version` run the dual-source report instead, independent of the
-  switch and of the gate); then the help screen, the version report,
-  `--upgrade` with the `--dev`/`--develop` and `--force` modifiers,
-  `--uninstall`, or one of the configuration commands is handled; the
-  process terminates with the dispatch exit code. An I/O failure of a
-  writer prints `Error: <cause>` on stderr and yields exit code `1`.
-- Internal Call-Trace Tree (internal functions only, call order):
-  - `run(...)`: process entry, argument collection, stream binding, exit-code mapping [`src/githubtemplatego/core.rs`]
-    - `SystemRuntime::new(...)`: builds the production runtime with the `User-Agent` identity [`src/githubtemplatego/core.rs`]
-      - `HttpTransport::new(...)`: blocking HTTPS transport with the hardcoded 2 s global timeout [`src/githubtemplatego/version_check.rs`]
-    - `dispatch(args, runtime, out, err)`: gated check, then command routing [`src/githubtemplatego/core.rs`]
-      - external boundaries: process arguments, stdout and stderr locks
-      - `SystemRuntime::home_dir(...)`: `$HOME` lookup with account-home fallback [`src/githubtemplatego/core.rs`]
-      - `config::config_path(home)`: `$HOME/.config/githubtemplatego/config.json` [`src/githubtemplatego/config.rs`]
-      - `config::version_check_disabled(path)`: tolerant switch reader; absent, unreadable, malformed, or non-object files keep the check enabled [`src/githubtemplatego/config.rs`]
-        - `config::load_display(path)`: schema-shaped projection of the stored payload [`src/githubtemplatego/config.rs`]
-          - `config::read_payload(path)`: read and parse the configuration JSON document [`src/githubtemplatego/config.rs`]
-          - `config::json_type_name(value)`: diagnostic type name for a non-object root [`src/githubtemplatego/config.rs`]
-      - `RuntimeTransport::new(runtime)`: captures the cache path and the check epoch [`src/githubtemplatego/core.rs`]
-        - `SystemRuntime::home_dir(...)` [`src/githubtemplatego/core.rs`]
-        - `version_check::cache_path(home)`: `$HOME/.cache/githubtemplatego/check_version_idle-time.json` [`src/githubtemplatego/version_check.rs`]
-        - `SystemRuntime::now_epoch(...)`: wall-clock read [`src/githubtemplatego/core.rs`]
-          - `version_check::now_epoch()`: epoch seconds [`src/githubtemplatego/version_check.rs`]
-      - `check_environment(transport)`: binds the `CheckEnv` of one check execution [`src/githubtemplatego/core.rs`]
-      - `version_check::run_version_check(env, VERSION, false, out)`: gated availability check (REQ-007 to REQ-015) [`src/githubtemplatego/version_check.rs`]
-        - `colors::notification_colors()`: hardcoded ANSI prefixes [`src/githubtemplatego/colors.rs`]
-          - `colors::color_config()`: parses the embedded JSON document once [`src/githubtemplatego/colors.rs`]
-          - `colors::palette()`: ordered palette of the embedded document [`src/githubtemplatego/colors.rs`]
-        - `version_check::read_cache(path)`: idle-time cache read, cache miss on any error [`src/githubtemplatego/version_check.rs`]
-        - `version_check::gate_allows_request(cache, now)`: idle-time gate [`src/githubtemplatego/version_check.rs`]
-        - `CheckEnv::fetch_latest(FetchTarget::CratesIo)`: HTTPS query plus crates.io extraction [`src/githubtemplatego/version_check.rs`]
-          - `RuntimeTransport::fetch(target)`: adapter over the runtime [`src/githubtemplatego/core.rs`]
-            - `SystemRuntime::fetch(target)` [`src/githubtemplatego/core.rs`]
-              - `HttpTransport::fetch(target)`: blocking GET with `User-Agent` and `Accept` headers [`src/githubtemplatego/version_check.rs`]
-                - `classify_error(error)`: status, timeout, or transport classification [`src/githubtemplatego/version_check.rs`]
-          - `version_check::extract_crates_version(body)`: `crate.max_stable_version`, fallback `crate.max_version` [`src/githubtemplatego/version_check.rs`]
-        - `report_failure(env, error, out)`: red failure note plus 86400 s backoff [`src/githubtemplatego/version_check.rs`]
-          - `version_check::print_colored(out, color, message)`: ANSI-colored stdout line [`src/githubtemplatego/version_check.rs`]
-          - `version_check::persist_cache(path, epoch, delay)`: best-effort cache write [`src/githubtemplatego/version_check.rs`]
-        - `version_check::parse_version(latest)`: tolerant tuple key [`src/githubtemplatego/version_check.rs`]
-        - `version_check::parse_version(installed)`: tolerant tuple key [`src/githubtemplatego/version_check.rs`]
-        - `version_check::print_colored(out, new_version_color, message)`: green availability note when the latest version is greater [`src/githubtemplatego/version_check.rs`]
-        - `version_check::persist_cache(path, epoch, 3600)`: success refresh [`src/githubtemplatego/version_check.rs`]
-          - `version_check::write_cache(path, epoch, delay)`: four-field cache document [`src/githubtemplatego/version_check.rs`]
-            - `version_check::cache_payload(epoch, delay)`: builds the ordered four-field object [`src/githubtemplatego/version_check.rs`]
-              - `version_check::human_timestamp(epoch)`: UTC ISO-8601 rendering of the check instant [`src/githubtemplatego/version_check.rs`]
-                - `version_check::civil_from_days(days)`: civil-date conversion [`src/githubtemplatego/version_check.rs`]
-              - `version_check::human_timestamp(idle_epoch)`: UTC ISO-8601 rendering of the idle instant [`src/githubtemplatego/version_check.rs`]
-                - `version_check::civil_from_days(days)` [`src/githubtemplatego/version_check.rs`]
-            - `config::json_document(value)`: compact JSON serialization [`src/githubtemplatego/config.rs`]
-              - `config::write_json(value, text)`: recursive serializer [`src/githubtemplatego/config.rs`]
-      - `management::print_help(VERSION, out)`: help screen for no arguments, `--help`, or unknown input [`src/githubtemplatego/management.rs`]
-        - `management::build_help_text(version)`: REQ-001 template rendering [`src/githubtemplatego/management.rs`]
-          - `management::help_entry(flag, description)`: one aligned entry line, repeated for every listed flag [`src/githubtemplatego/management.rs`]
-      - `version_check::run_version_report(env, VERSION, out)`: dual-source report for `--ver` and `--version` (REQ-002, REQ-027 to REQ-031) [`src/githubtemplatego/version_check.rs`]
-        - `colors::notification_colors()` [`src/githubtemplatego/colors.rs`]
-          - `colors::color_config()` [`src/githubtemplatego/colors.rs`]
-        - `fetch_report_source(env, FetchTarget::CratesIo, error_color, out)`: crates.io row [`src/githubtemplatego/version_check.rs`]
-          - `CheckEnv::fetch_latest(target)` [`src/githubtemplatego/version_check.rs`]
-            - `RuntimeTransport::fetch(target)` [`src/githubtemplatego/core.rs`]
-              - `SystemRuntime::fetch(target)` [`src/githubtemplatego/core.rs`]
-                - `HttpTransport::fetch(target)` [`src/githubtemplatego/version_check.rs`]
-                  - `classify_error(error)` [`src/githubtemplatego/version_check.rs`]
-            - `version_check::extract_crates_version(body)` [`src/githubtemplatego/version_check.rs`]
-          - `version_check::print_colored(out, error_color, message)`: red note naming the failed source [`src/githubtemplatego/version_check.rs`]
-          - `version_check::unknown_value(reason)`: `unknown (<reason>)` placeholder [`src/githubtemplatego/version_check.rs`]
-        - `fetch_report_source(env, FetchTarget::GitHub, error_color, out)`: GitHub row [`src/githubtemplatego/version_check.rs`]
-          - `CheckEnv::fetch_latest(target)` [`src/githubtemplatego/version_check.rs`]
-            - `RuntimeTransport::fetch(target)` [`src/githubtemplatego/core.rs`]
-              - `SystemRuntime::fetch(target)` [`src/githubtemplatego/core.rs`]
-                - `HttpTransport::fetch(target)` [`src/githubtemplatego/version_check.rs`]
-                  - `classify_error(error)` [`src/githubtemplatego/version_check.rs`]
-            - `version_check::extract_github_version(body)`: `tag_name` stripped of its `v` prefix [`src/githubtemplatego/version_check.rs`]
-          - `version_check::print_colored(out, error_color, message)` [`src/githubtemplatego/version_check.rs`]
-          - `version_check::unknown_value(reason)` [`src/githubtemplatego/version_check.rs`]
-        - `version_check::format_report_row(label, value)`: installed row, label padded to 18 characters [`src/githubtemplatego/version_check.rs`]
-        - `version_check::format_report_row(label, value)`: crates.io row [`src/githubtemplatego/version_check.rs`]
-        - `version_check::format_report_row(label, value)`: GitHub row [`src/githubtemplatego/version_check.rs`]
-        - `version_check::persist_cache(path, epoch, delay)`: 3600 s or 86400 s following the crates.io outcome [`src/githubtemplatego/version_check.rs`]
-          - `version_check::write_cache(path, epoch, delay)` [`src/githubtemplatego/version_check.rs`]
-            - `version_check::cache_payload(epoch, delay)` [`src/githubtemplatego/version_check.rs`]
-              - `version_check::human_timestamp(epoch)` [`src/githubtemplatego/version_check.rs`]
-                - `version_check::civil_from_days(days)` [`src/githubtemplatego/version_check.rs`]
-              - `version_check::human_timestamp(idle_epoch)` [`src/githubtemplatego/version_check.rs`]
-                - `version_check::civil_from_days(days)` [`src/githubtemplatego/version_check.rs`]
-            - `config::json_document(value)` [`src/githubtemplatego/config.rs`]
-              - `config::write_json(value, text)` [`src/githubtemplatego/config.rs`]
-      - `management::cmd_upgrade(runtime, develop, force, out, err)`: `--upgrade` variants (REQ-003, REQ-004, REQ-032 to REQ-038) [`src/githubtemplatego/management.rs`]
-        - `management::upgrade_command(develop, force)`: exact argv selection [`src/githubtemplatego/management.rs`]
-        - `management::run_management_command(runtime, "--upgrade", command, out, err)`: platform gate [`src/githubtemplatego/management.rs`]
-          - `SystemRuntime::is_linux()`: compile-time platform token [`src/githubtemplatego/core.rs`]
-            - `management::is_linux()`: `std::env::consts::OS == "linux"` [`src/githubtemplatego/management.rs`]
-          - `management::manual_fallback(flag, command)`: warning plus manual command on non-Linux platforms [`src/githubtemplatego/management.rs`]
-          - `SystemRuntime::run_command(argv)`: child spawn on Linux, exit-code propagation [`src/githubtemplatego/core.rs`]
-      - `management::cmd_uninstall(runtime, out, err)`: `--uninstall` (REQ-005, REQ-006) [`src/githubtemplatego/management.rs`]
-        - `management::run_management_command(runtime, "--uninstall", UNINSTALL_COMMAND, out, err)` [`src/githubtemplatego/management.rs`]
-          - `SystemRuntime::is_linux()` [`src/githubtemplatego/core.rs`]
-            - `management::is_linux()` [`src/githubtemplatego/management.rs`]
-          - `management::manual_fallback(flag, command)` [`src/githubtemplatego/management.rs`]
-          - `SystemRuntime::run_command(argv)` [`src/githubtemplatego/core.rs`]
-      - `config::handle_get(args, config_file, out, err)`: `--get Path` (REQ-016) [`src/githubtemplatego/config.rs`]
-        - `config::operand_values(args, "--get", 1, 1)`: operand extraction with arity check [`src/githubtemplatego/config.rs`]
-          - `config::usage_examples(flag)`: schema-valid examples on arity failure [`src/githubtemplatego/config.rs`]
-            - `config::default_config()`: schema defaults in canonical order [`src/githubtemplatego/config.rs`]
-        - `config::single(operands)`: unwraps the validated operand [`src/githubtemplatego/config.rs`]
-        - `config::ensure_bootstrapped(path)`: creates directories and the empty-object bootstrap file when absent (REQ-052) [`src/githubtemplatego/config.rs`]
-          - `config::atomic_write_json(path, payload)`: bootstrap file initialization [`src/githubtemplatego/config.rs`]
-        - `config::load_strict(path)`: read plus sparse strict validation (REQ-053) [`src/githubtemplatego/config.rs`]
-          - `config::read_payload(path)` [`src/githubtemplatego/config.rs`]
-          - `config::validate_config(payload)`: unknown-key rejection, sparse key acceptance, and enum membership (REQ-053) [`src/githubtemplatego/config.rs`]
-            - `config::section(token)`: schema section lookup [`src/githubtemplatego/config.rs`]
-            - `SectionSpec::param(token)`: schema parameter lookup [`src/githubtemplatego/config.rs`]
-            - `ParamSpec::allows(value)`: enum membership [`src/githubtemplatego/config.rs`]
-            - `ParamSpec::allowed_values()`: diagnostic value list [`src/githubtemplatego/config.rs`]
-            - `config::json_type_name(value)`: diagnostic type name [`src/githubtemplatego/config.rs`]
-            - `sorted(tokens)`: diagnostic ordering [`src/githubtemplatego/config.rs`]
-            - `bracketed(tokens)`: diagnostic list rendering [`src/githubtemplatego/config.rs`]
-            - `unknown_keys_message(prefix, label, unknown)`: unknown-key diagnostic text (REQ-053) [`src/githubtemplatego/config.rs`]
-        - `config::effective_config(payload)`: schema defaults overlaid with the stored overrides (REQ-016, REQ-049) [`src/githubtemplatego/config.rs`]
-          - `config::default_config()`: schema defaults in canonical order [`src/githubtemplatego/config.rs`]
-        - `config::resolve_path(path)`: canonical path resolution (REQ-022) [`src/githubtemplatego/config.rs`]
-          - `config::section(token)` [`src/githubtemplatego/config.rs`]
-          - `SectionSpec::param(token)` [`src/githubtemplatego/config.rs`]
-          - `valid_sections()`: diagnostic section list [`src/githubtemplatego/config.rs`]
-          - `quoted(token)`: diagnostic quoting [`src/githubtemplatego/config.rs`]
-        - `config::get_value(payload, path)`: value at the resolved path [`src/githubtemplatego/config.rs`]
-        - `config::json_document(value)`: one compact JSON document [`src/githubtemplatego/config.rs`]
-          - `config::write_json(value, text)` [`src/githubtemplatego/config.rs`]
-        - `config::fail(error, err)`: stderr diagnostic with exit status 1 on any failure [`src/githubtemplatego/config.rs`]
-      - `config::handle_set(args, config_file, out, err)`: `--set Path Value` (REQ-017) [`src/githubtemplatego/config.rs`]
-        - `config::operand_values(args, "--set", 2, 2)` [`src/githubtemplatego/config.rs`]
-          - `config::usage_examples(flag)` [`src/githubtemplatego/config.rs`]
-            - `config::default_config()` [`src/githubtemplatego/config.rs`]
-        - `config::ensure_bootstrapped(path)` [`src/githubtemplatego/config.rs`]
-          - `config::atomic_write_json(path, payload)` [`src/githubtemplatego/config.rs`]
-        - `config::load_strict(path)` [`src/githubtemplatego/config.rs`]
-          - `config::read_payload(path)` [`src/githubtemplatego/config.rs`]
-          - `config::validate_config(payload)` [`src/githubtemplatego/config.rs`]
-        - `config::set_value(payload, path, raw)`: typed mutation on a copy, pruned of default values (REQ-017, REQ-049, DES-101) [`src/githubtemplatego/config.rs`]
-          - `config::resolve_path(path)` [`src/githubtemplatego/config.rs`]
-          - `config::parse_value(param, raw)`: Selection token validation [`src/githubtemplatego/config.rs`]
-            - `ParamSpec::allows(value)` [`src/githubtemplatego/config.rs`]
-          - `root_mut(payload)`: mutable root object [`src/githubtemplatego/config.rs`]
-          - `config::prune_default_values(payload)`: removes default-valued members and emptied sections (REQ-049 to REQ-051, DES-101) [`src/githubtemplatego/config.rs`]
-            - `config::default_config()`: default values driving the pruning [`src/githubtemplatego/config.rs`]
-          - `config::validate_config(payload)`: sparse key acceptance and enum membership (REQ-053) [`src/githubtemplatego/config.rs`]
-        - `config::atomic_write_json(path, updated)`: atomic persistence (DES-014) [`src/githubtemplatego/config.rs`]
-          - `read_prior_mode(path)`: permission bits of the prior file [`src/githubtemplatego/config.rs`]
-          - `open_temporary(path)`: exclusive same-directory temporary file [`src/githubtemplatego/config.rs`]
-          - `commit_temporary(temporary, temporary_path, target, text, prior_mode)`: write, fsync, rename [`src/githubtemplatego/config.rs`]
-            - `apply_prior_mode(temporary_path, mode)`: mode preservation [`src/githubtemplatego/config.rs`]
-        - `config::fail(error, err)` [`src/githubtemplatego/config.rs`]
-      - `config::handle_unset(args, config_file, out, err)`: `--unset Path` (REQ-018) [`src/githubtemplatego/config.rs`]
-        - `config::operand_values(args, "--unset", 1, 1)` [`src/githubtemplatego/config.rs`]
-          - `config::usage_examples(flag)` [`src/githubtemplatego/config.rs`]
-            - `config::default_config()` [`src/githubtemplatego/config.rs`]
-        - `config::single(operands)` [`src/githubtemplatego/config.rs`]
-        - `config::ensure_bootstrapped(path)` [`src/githubtemplatego/config.rs`]
-          - `config::atomic_write_json(path, payload)` [`src/githubtemplatego/config.rs`]
-        - `config::load_strict(path)` [`src/githubtemplatego/config.rs`]
-          - `config::read_payload(path)` [`src/githubtemplatego/config.rs`]
-          - `config::validate_config(payload)` [`src/githubtemplatego/config.rs`]
-        - `config::unset_value(payload, path)`: restore-to-default removal mutation on a copy (REQ-018, REQ-049, DES-101) [`src/githubtemplatego/config.rs`]
-          - `config::resolve_path(path)` [`src/githubtemplatego/config.rs`]
-          - `root_mut(payload)` [`src/githubtemplatego/config.rs`]
-          - `config::prune_default_values(payload)`: removes default-valued members and emptied sections (REQ-049 to REQ-051, DES-101) [`src/githubtemplatego/config.rs`]
-            - `config::default_config()`: default values driving the pruning [`src/githubtemplatego/config.rs`]
-          - `config::validate_config(payload)`: sparse key acceptance and enum membership (REQ-053) [`src/githubtemplatego/config.rs`]
-        - `config::atomic_write_json(path, updated)` [`src/githubtemplatego/config.rs`]
-          - `read_prior_mode(path)` [`src/githubtemplatego/config.rs`]
-          - `open_temporary(path)` [`src/githubtemplatego/config.rs`]
-          - `commit_temporary(...)` [`src/githubtemplatego/config.rs`]
-            - `apply_prior_mode(temporary_path, mode)` [`src/githubtemplatego/config.rs`]
-        - `config::fail(error, err)` [`src/githubtemplatego/config.rs`]
-      - `config::handle_print_raw(args, config_file, out, err)`: `--print-raw` (REQ-021) [`src/githubtemplatego/config.rs`]
-        - `config::operand_values(args, "--print-raw", 0, 0)` [`src/githubtemplatego/config.rs`]
-          - `config::usage_examples(flag)` [`src/githubtemplatego/config.rs`]
-            - `config::default_config()` [`src/githubtemplatego/config.rs`]
-        - `config::ensure_bootstrapped(path)` [`src/githubtemplatego/config.rs`]
-          - `config::atomic_write_json(path, payload)` [`src/githubtemplatego/config.rs`]
-        - `config::fail(error, err)` [`src/githubtemplatego/config.rs`]
-      - `config_render::handle_print(args, config_file, out, err)`: `--print [Path]` (REQ-019) [`src/githubtemplatego/config_render.rs`]
-        - `render_tree_command(args, "--print", config_file, build_print_root)`: load, build, and render [`src/githubtemplatego/config_render.rs`]
-          - `config::operand_values(args, "--print", 0, 1)` [`src/githubtemplatego/config.rs`]
-            - `config::usage_examples(flag)` [`src/githubtemplatego/config.rs`]
-              - `config::default_config()` [`src/githubtemplatego/config.rs`]
-          - `config::ensure_bootstrapped(path)` [`src/githubtemplatego/config.rs`]
-            - `config::atomic_write_json(path, payload)` [`src/githubtemplatego/config.rs`]
-          - `config::load_display(path)`: stale-schema tolerant projection [`src/githubtemplatego/config.rs`]
-            - `config::read_payload(path)` [`src/githubtemplatego/config.rs`]
-            - `config::json_type_name(value)` [`src/githubtemplatego/config.rs`]
-          - `build_print_root(payload, path)`: display root of the current values [`src/githubtemplatego/config_render.rs`]
-            - `config::resolve_path(path)`: only when a path operand is present [`src/githubtemplatego/config.rs`]
-            - `build_print_section(section, payload)`: section node with parameter children [`src/githubtemplatego/config_render.rs`]
-              - `current_value(payload, section_token, param)`: stored value or schema default [`src/githubtemplatego/config_render.rs`]
-              - `build_print_parameter(section, param, value)`: parameter node with the `Sel` and `Value` table [`src/githubtemplatego/config_render.rs`]
-                - `json_string(text)`: JSON string literal rendering [`src/githubtemplatego/config_render.rs`]
-                - `format_table(headers, rows)`: measured-width box-drawing table [`src/githubtemplatego/config_render.rs`]
-                  - `display_width(text)`: terminal-cell width [`src/githubtemplatego/config_render.rs`]
-                - `selection_rows(param, current)`: exactly one `[*]` row [`src/githubtemplatego/config_render.rs`]
-                  - `json_string(token)` [`src/githubtemplatego/config_render.rs`]
-              - `section_heading(section)`: `[Path: <canonical path>]` heading [`src/githubtemplatego/config_render.rs`]
-          - `render_tree(root)`: canonical prefix traversal [`src/githubtemplatego/config_render.rs`]
-            - `emit_node(node, ancestor_has_next, is_last, lines)`: recursive node, details, and children emission [`src/githubtemplatego/config_render.rs`]
-        - `config::fail(error, err)` [`src/githubtemplatego/config.rs`]
-      - `config_render::handle_info(args, config_file, out, err)`: `--info [Path]` (REQ-020) [`src/githubtemplatego/config_render.rs`]
-        - `render_tree_command(args, "--info", config_file, build_info_root)`: load, build, and render [`src/githubtemplatego/config_render.rs`]
-          - `config::operand_values(args, "--info", 0, 1)` [`src/githubtemplatego/config.rs`]
-            - `config::usage_examples(flag)` [`src/githubtemplatego/config.rs`]
-              - `config::default_config()` [`src/githubtemplatego/config.rs`]
-          - `config::ensure_bootstrapped(path)` [`src/githubtemplatego/config.rs`]
-            - `config::atomic_write_json(path, payload)` [`src/githubtemplatego/config.rs`]
-          - `config::load_display(path)` [`src/githubtemplatego/config.rs`]
-            - `config::read_payload(path)` [`src/githubtemplatego/config.rs`]
-            - `config::json_type_name(value)` [`src/githubtemplatego/config.rs`]
-          - `build_info_root(path)`: display root of the schema documentation [`src/githubtemplatego/config_render.rs`]
-            - `config::resolve_path(path)`: only when a path operand is present [`src/githubtemplatego/config.rs`]
-            - `build_info_section(section)`: section node with overwrite and reset commands [`src/githubtemplatego/config_render.rs`]
-              - `config::default_config()`: schema-valid sample object [`src/githubtemplatego/config.rs`]
-              - `build_info_parameter(section, param)`: parameter node with type, constraints, default, and `Allowed Values` table [`src/githubtemplatego/config_render.rs`]
-                - `ParamSpec::constraints()`: allowed-value count [`src/githubtemplatego/config.rs`]
-                - `color_meaning(token)`: ANSI SGR meaning for palette tokens [`src/githubtemplatego/config_render.rs`]
-                  - `colors::palette()` [`src/githubtemplatego/colors.rs`]
-                    - `colors::color_config()` [`src/githubtemplatego/colors.rs`]
-                - `json_string(text)` [`src/githubtemplatego/config_render.rs`]
-                - `format_table(headers, rows)` [`src/githubtemplatego/config_render.rs`]
-                  - `display_width(text)` [`src/githubtemplatego/config_render.rs`]
-              - `section_heading(section)` [`src/githubtemplatego/config_render.rs`]
-            - `build_info_parameter(section, param)`: only when the path names a parameter [`src/githubtemplatego/config_render.rs`]
-          - `render_tree(root)` [`src/githubtemplatego/config_render.rs`]
-            - `emit_node(node, ancestor_has_next, is_last, lines)` [`src/githubtemplatego/config_render.rs`]
-        - `config::fail(error, err)` [`src/githubtemplatego/config.rs`]
-  - Not reachable from the process entrypoints: the skeleton copy module
-    `templatego::main` (scaffold dispatcher placeholder returning `0`)
-    is compiled into the library crate and is callable only by library
-    consumers [`src/lib.rs`, `src/templatego/main.rs`, `src/templatego/core.rs`].
-- External Boundaries: process arguments and `$HOME` environment variable
-  (`std::env`), wall clock (`std::time::SystemTime`), compile-time platform
-  token (`std::env::consts::OS`), stdout and stderr writers, cache and
-  configuration files under `$HOME`, HTTPS client (`ureq`, rustls
-  transport, Mozilla root store), child-process spawn
-  (`std::process::Command`), process exit (`std::process::exit`).
+**Entrypoints** — Both command packages pass arguments and standard streams to `cli.Run` and exit with its status. The command packages are outside the shared source tree.
 
-### PROC:cargo-manage
+**Lifecycle** — One invocation checks the version gate before parsing commands. A version report bypasses the gate and takes precedence over help. Help takes precedence over upgrades, removal and configuration commands. Unrecognized commands display help.
 
-- Entrypoint(s): external `cargo` executable addressed through
-  `SystemRuntime::run_command`; argv `cargo install githubtemplatego`
-  (REQ-003), argv `cargo install githubtemplatego --force` (REQ-035),
-  argv `cargo install --git https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go
-  --branch develop` (REQ-032, selected by `--dev` or `--develop`, REQ-034),
-  argv `cargo install --force --git
-  https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop`
-  (REQ-036), or argv `cargo uninstall githubtemplatego` (REQ-005).
-- Lifecycle/trigger: spawned by `PROC:main` only when `is_linux()` is true
-  and the user passed `--upgrade` or `--uninstall`; standard streams are
-  inherited; the process runs to completion and its exit code propagates
-  to `PROC:main` as the CLI exit code (a signal-terminated child yields
-  `1`; an unspawnable executable yields a stderr diagnostic and `1`).
-- Internal Call-Trace Tree: none under `src/` (external toolchain process;
-  the argv constants are declared in `src/githubtemplatego/management.rs`
-  and the spawn is performed by `SystemRuntime::run_command` in
-  `src/githubtemplatego/core.rs`).
-- External Boundaries: `cargo` executable lookup on `PATH`, crates.io and
-  git registries accessed by cargo, inherited stdio.
+**Internal Call-Trace Tree**
+
+- `Run(...)`: `Resolve home and initialize the HTTP client, clock, streams and process runner` [`src/cli/core.go`]
+  - `dispatch(...)`: `Choose one command and return its exit status` [`src/cli/core.go`]
+    - `checkDisabled(...)`: `Read the switch without creating configuration files` [`src/cli/config.go`]
+      - `load(...)`: `Decode the JSON object` [`src/cli/config.go`]
+        - `validSurrogates(...)`: `Reject isolated UTF-16 surrogate escapes` [`src/cli/config.go`]
+        - `jsonType(...)`: `Name an invalid root type` [`src/cli/config.go`]
+    - `checkVersions(...)`: `Run a gated check or an unconditional two-source report` [`src/cli/version_check.go`]
+      - `idle(...)`: `Compare the cached deadline with the current epoch` [`src/cli/version_check.go`]
+      - `fetch(...)`: `Request the module version or GitHub release tag` [`src/cli/version_check.go`]
+        - `networkError(...)`: `Classify timeout and transport failures` [`src/cli/version_check.go`]
+        - `trimVersion(...)`: `Strip the tag prefix` [`src/cli/version_check.go`]
+      - `versionTuple(...)`: `Parse leading integers for version comparison` [`src/cli/version_check.go`]
+        - `trimVersion(...)`: `Strip the version prefix` [`src/cli/version_check.go`]
+      - `notify(...)`: `Write a colored status message` [`src/cli/version_check.go`]
+      - `saveCache(...)`: `Persist four timestamps based on the proxy result` [`src/cli/version_check.go`]
+    - `upgrade(...)`: `Choose proxy or direct installation and optionally create a private module cache` [`src/cli/management.go`]
+      - `manual(...)`: `Print non-Linux installation instructions` [`src/cli/management.go`]
+      - `fail(...)`: `Report installer failures` [`src/cli/core.go`]
+    - `uninstall(...)`: `Check both binary identities before removal` [`src/cli/management.go`]
+      - `manual(...)`: `Print non-Linux removal instructions` [`src/cli/management.go`]
+      - `fail(...)`: `Report lookup or removal errors` [`src/cli/core.go`]
+    - `configure(...)`: `Check arity and execute the selected configuration command` [`src/cli/config.go`]
+      - `usage(...)`: `Build usage examples from defaults` [`src/cli/config.go`]
+        - `effective(...)`: `Resolve schema defaults` [`src/cli/config.go`]
+        - `compact(...)`: `Encode section values as JSON` [`src/cli/config.go`]
+      - `bootstrap(...)`: `Create an absent configuration file` [`src/cli/config.go`]
+        - `persist(...)`: `Flush and replace a file in its own directory` [`src/cli/config.go`]
+      - `load(...)`: `Decode the document except in raw mode` [`src/cli/config.go`]
+        - `validSurrogates(...)`: `Validate escaped code units` [`src/cli/config.go`]
+        - `jsonType(...)`: `Describe a root type error` [`src/cli/config.go`]
+      - `validate(...)`: `Check stored sections, parameters and selection values` [`src/cli/config.go`]
+        - `unknown(...)`: `List unknown keys` [`src/cli/config.go`]
+        - `sectionNames(...)`: `Read schema section names` [`src/cli/config.go`]
+        - `names(...)`: `Read parameter names` [`src/cli/config.go`]
+        - `jsonType(...)`: `Describe a type mismatch` [`src/cli/config.go`]
+        - `compact(...)`: `Encode invalid values for diagnostics` [`src/cli/config.go`]
+      - `resolve(...)`: `Resolve section and parameter tokens` [`src/cli/config.go`]
+        - `sectionNames(...)`: `List sections` [`src/cli/config.go`]
+        - `names(...)`: `List parameters` [`src/cli/config.go`]
+      - `effective(...)`: `Read resolved values for get` [`src/cli/config.go`]
+      - `compact(...)`: `Encode JSON output` [`src/cli/config.go`]
+      - `render(...)`: `Build a full or selected configuration tree` [`src/cli/render.go`]
+        - `effective(...)`: `Resolve values or documentation defaults` [`src/cli/config.go`]
+        - `printNode(...)`: `Describe the current selection` [`src/cli/render.go`]
+          - `compact(...)`: `Quote selection values` [`src/cli/config.go`]
+          - `table(...)`: `Measure and format selection rows` [`src/cli/render.go`]
+        - `infoNode(...)`: `Describe valid values and example commands` [`src/cli/render.go`]
+          - `compact(...)`: `Encode the default` [`src/cli/config.go`]
+          - `table(...)`: `Measure and format documentation rows` [`src/cli/render.go`]
+        - `write(...)`: `Recursively write node and detail lines` [`src/cli/render.go`]
+      - `update(...)`: `Set or reset a section or parameter` [`src/cli/config.go`]
+        - `prune(...)`: `Remove defaults and empty sections` [`src/cli/config.go`]
+        - `validate(...)`: `Recheck the sparse object using the validation subtree above` [`src/cli/config.go`]
+      - `persist(...)`: `Commit a validated mutation atomically` [`src/cli/config.go`]
+    - `fail(...)`: `Write a diagnostic and return one` [`src/cli/core.go`]
+
+Package initialization calls `proxyURL(...)` to escape uppercase letters in the module path and loads the embedded notification palette from `src/cli/colors.json`. Both declarations are in `src/cli/version_check.go`.
+
+**External boundaries** — Go runtime, operating system, standard streams, filesystem, HTTP transport, Unicode display-width library and the Go executable.
+
+### PROC:go-manage
+
+**Entrypoint** — The external `go` executable selected from PATH.
+
+**Lifecycle** — On Linux, upgrades run one `go install` for both commands. Removal uses `go env -json GOBIN GOPATH` to find the installation directory. The parent waits for completion and checks the result.
+
+**Internal Call-Trace Tree** — No internal functions. The external process starts in `upgrade(...)` or `uninstall(...)` in `src/cli/management.go`.
+
+**External boundaries** — Go module proxy, checksum database, GitHub repository and local toolchain directories.
 
 ## Communication Edges
 
-| # | Direction | Mechanism | Endpoint / Channel | Payload / Data shape | Declaration file path(s) |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `PROC:main` (binary entries) -> `PROC:main` (dispatch) | direct function call through `std::process::exit` | `githubtemplatego::core::run` | no arguments; the dispatch exit code becomes the process exit status | `src/main.rs`, `src/bin/templatego.rs`, `src/lib.rs`, `src/githubtemplatego/core.rs` |
-| 2 | `PROC:main` -> process environment | `std::env::args_os`, `std::env::var_os("HOME")`, `std::env::home_dir` | process arguments and environment | CLI argument vector; `$HOME` path deriving the cache and configuration paths (CTN-008) | `src/githubtemplatego/core.rs` |
-| 3 | `PROC:main` -> OS clock | `std::time::SystemTime::now` | system clock | epoch seconds captured once per check (REQ-010) | `src/githubtemplatego/core.rs`, `src/githubtemplatego/version_check.rs` |
-| 4 | `PROC:main` -> filesystem (cache) | JSON file read; best-effort write with parent-directory creation | `$HOME/.cache/githubtemplatego/check_version_idle-time.json` | four-field JSON document: `last_check_epoch`, `last_check_human`, `idle_time_epoch`, `idle_time_human` (REQ-010, REQ-011, REQ-046) | `src/githubtemplatego/version_check.rs`, `src/githubtemplatego/config.rs` |
-| 5 | `PROC:main` -> crates.io (network) | HTTPS GET through the blocking `ureq` client, 2 s global timeout, `User-Agent` and `Accept: application/json` headers | `https://crates.io/api/v1/crates/githubtemplatego` | JSON object; version read from `crate.max_stable_version` with fallback to `crate.max_version` (REQ-009, REQ-028) | `src/githubtemplatego/version_check.rs`, `src/githubtemplatego/core.rs` |
-| 6 | `PROC:main` -> GitHub API (network) | HTTPS GET through the blocking `ureq` client, 2 s global timeout, `User-Agent` and `Accept: application/vnd.github+json` headers | `https://api.github.com/repos/Ogekuri/Ogekuri/GitHub-Template-Go/releases/latest` | JSON object with `tag_name`, stripped of its `v` prefix (REQ-029) | `src/githubtemplatego/version_check.rs`, `src/githubtemplatego/core.rs` |
-| 7 | `PROC:main` -> filesystem (configuration) | JSON file read (strict and tolerant loaders); atomic write through an exclusive same-directory temporary file, fsync, mode preservation, and rename; raw byte read | `$HOME/.config/githubtemplatego/config.json` | sparse schema JSON object holding only the non-default overrides of the `version_check` section with the `disable-version-check` Selection (REQ-042, REQ-049 to REQ-051); an all-default configuration and the bootstrap file persist as `{}` (REQ-051, REQ-052); two-space indentation and trailing newline after `--set` or `--unset`; exact bytes for `--print-raw` (DES-014, REQ-021) | `src/githubtemplatego/config.rs`, `src/githubtemplatego/config_render.rs`, `src/githubtemplatego/core.rs` |
-| 8 | `PROC:main` -> stdout | locked `std::io::Stdout` writer, optionally with ANSI SGR prefixes (bright green 92, bright red 91) and reset | console stdout | help screen (REQ-001); three-row aligned version report (REQ-027); availability and failure notifications (REQ-012, REQ-014); non-Linux warning plus manual command (REQ-004, REQ-006); one compact JSON document for `--get` (REQ-016); box-drawing trees for `--print` and `--info` (REQ-019, REQ-020); raw file bytes for `--print-raw` (REQ-021) | `src/githubtemplatego/core.rs`, `src/githubtemplatego/management.rs`, `src/githubtemplatego/version_check.rs`, `src/githubtemplatego/colors.rs`, `src/githubtemplatego/config.rs`, `src/githubtemplatego/config_render.rs` |
-| 9 | `PROC:main` -> stderr | locked `std::io::Stderr` writer | console stderr | `Error: <diagnostic>` configuration diagnostics with exit status 1 (REQ-023); spawn failure diagnostic; writer failure diagnostic | `src/githubtemplatego/core.rs`, `src/githubtemplatego/management.rs`, `src/githubtemplatego/config.rs`, `src/githubtemplatego/config_render.rs` |
-| 10 | `PROC:main` -> `PROC:cargo-manage` | child-process spawn through `std::process::Command::status`, standard streams inherited | `cargo` executable resolved on `PATH` | argv `UPGRADE_COMMAND`, `UPGRADE_FORCE_COMMAND`, `UPGRADE_DEVELOP_COMMAND`, `UPGRADE_DEVELOP_FORCE_COMMAND`, or `UNINSTALL_COMMAND`; child exit code returned to `PROC:main` (REQ-003, REQ-005, REQ-032, REQ-034, REQ-035, REQ-036) | `src/githubtemplatego/management.rs`, `src/githubtemplatego/core.rs` |
-| 11 | `PROC:main` -> process termination | `std::process::exit` | operating system process exit | dispatch exit code (`0`, child exit code, or `1`) | `src/main.rs`, `src/bin/templatego.rs`, `src/githubtemplatego/core.rs` |
+| Direction | Mechanism | Endpoint or channel | Payload | Declaration files |
+| --- | --- | --- | --- | --- |
+| Shell -> PROC:main | Process arguments | Both executables | Flags, paths and values | `cmd/githubtemplatego/main.go`, `cmd/templatego/main.go`, `src/cli/core.go` |
+| PROC:main -> Shell | Standard streams and exit | stdout, stderr, status | Help, notifications, reports, JSON, trees or diagnostics | `src/cli/core.go`, `src/cli/management.go`, `src/cli/config.go`, `src/cli/render.go`, `src/cli/version_check.go` |
+| PROC:main -> Go proxy | HTTPS GET | `https://proxy.golang.org/<escaped-module>/@latest` | JSON response with `Version` | `src/cli/version_check.go` |
+| PROC:main -> GitHub | HTTPS GET | `https://api.github.com/repos/Ogekuri/GitHub-Template-Go/releases/latest` | JSON response with `tag_name` | `src/cli/version_check.go` |
+| PROC:main -> filesystem | Read and write | `$HOME/.cache/githubtemplatego/check_version_idle-time.json` | Epoch and UTC strings for the last check and next eligible check | `src/cli/version_check.go` |
+| PROC:main -> filesystem | Read and atomic replacement | `$HOME/.config/githubtemplatego/config.json` | Sparse configuration JSON | `src/cli/config.go` |
+| PROC:main -> PROC:go-manage | Child process | `go install` | Both packages at `@latest` through the Go proxy or `@develop` directly, optional fresh cache | `src/cli/management.go` |
+| PROC:go-manage -> PROC:main | Captured stdout and exit status | `go env` | JSON with GOBIN and GOPATH | `src/cli/management.go` |
+| PROC:main -> filesystem | Build metadata read and removal | GOBIN or first GOPATH bin directory | Verified installed binaries | `src/cli/management.go` |

@@ -6,10 +6,10 @@
 # * @file clean.sh
 # * @brief Execution-artifact cleaner for githubtemplatego.
 # * @details Removes every repository-internal execution-generated
-# *          temporary artifact of the Cargo toolchain and of coverage runs:
+# *          temporary artifact of the Go toolchain and of coverage runs:
 # *          every `target/` directory at any depth (DES-046), the coverage
-# *          raw data files `*.profraw` (DES-047), and the coverage report
-# *          files `lcov.info`, `cobertura.xml`, and `tarpaulin-report.html`
+# *          raw data files `coverage.out` (DES-047), and the coverage report
+# *          files `lcov.info`, `cobertura.xml`, and `coverage.html`
 # *          (DES-048). The `dist/` distribution directory is preserved
 # *          because it holds the tracked distribution artifacts
 # *          (DES-089, DES-090). Tracked files, untracked
@@ -56,6 +56,7 @@ SCRIPT_DIR=$(dirname -- "${FULL_PATH}")
 # *          diagnostic is printed.
 # * @satisfies DES-044
 # */
+command -v git >/dev/null || { echo "ERROR: Required tool not found: git" >&2; exit 1; }
 if ! PROJECT_ROOT=$(git -C "${SCRIPT_DIR}" rev-parse --show-toplevel 2>/dev/null); then
     echo "ERROR: Unable to determine the project root." >&2
     exit 1
@@ -144,13 +145,13 @@ remove_target() {
 # */
 TARGET_DIRS=()
 mapfile -d '' -t TARGET_DIRS < <(
-    find . -name .git -prune -o -type d -name target -prune -print0
+    find . -path ./dist -prune -o -name .git -prune -o -type d -name target -prune -print0
 )
 if [ "${#TARGET_DIRS[@]}" -eq 0 ]; then
-    echo "==> [CLEAN] none found: Cargo target directories"
+    echo "==> [CLEAN] none found: Go target directories"
 fi
 for clean_target_dir in "${TARGET_DIRS[@]}"; do
-    remove_target "${PROJECT_ROOT}/${clean_target_dir#./}" "Cargo target directory"
+    remove_target "${PROJECT_ROOT}/${clean_target_dir#./}" "Go target directory"
 done
 
 #/**
@@ -171,32 +172,32 @@ fi
 
 #/**
 # * @brief Remove the coverage raw data files (DES-047).
-# * @details Targets every `*.profraw` file under the repository root,
+# * @details Targets every `coverage.out` file under the repository root,
 # *          excluding `.git`; absent files are a successful no-op.
 # * @satisfies DES-047 DES-049
 # */
-PROFRAW_FILES=()
-mapfile -d '' -t PROFRAW_FILES < <(
-    find . -name .git -prune -o -type f -name '*.profraw' -print0
+COVERAGE_FILES=()
+mapfile -d '' -t COVERAGE_FILES < <(
+    find . -path ./dist -prune -o -name .git -prune -o -type f -name 'coverage.out' -print0
 )
-if [ "${#PROFRAW_FILES[@]}" -eq 0 ]; then
+if [ "${#COVERAGE_FILES[@]}" -eq 0 ]; then
     echo "==> [CLEAN] none found: coverage raw data files"
 fi
-for clean_profraw in "${PROFRAW_FILES[@]}"; do
-    remove_target "${PROJECT_ROOT}/${clean_profraw#./}" "coverage raw data file"
+for clean_coverage in "${COVERAGE_FILES[@]}"; do
+    remove_target "${PROJECT_ROOT}/${clean_coverage#./}" "coverage raw data file"
 done
 
 #/**
 # * @brief Remove the coverage report files (DES-048).
 # * @details Targets `lcov.info`, `cobertura.xml`, and
-# *          `tarpaulin-report.html` under the repository root, excluding
+# *          `coverage.html` under the repository root, excluding
 # *          `.git`; absent files are a successful no-op.
 # * @satisfies DES-048 DES-049
 # */
 REPORT_FILES=()
 mapfile -d '' -t REPORT_FILES < <(
-    find . -name .git -prune -o -type f \
-        \( -name lcov.info -o -name cobertura.xml -o -name tarpaulin-report.html \) \
+    find . -path ./dist -prune -o -name .git -prune -o -type f \
+        \( -name lcov.info -o -name cobertura.xml -o -name coverage.html \) \
         -print0
 )
 if [ "${#REPORT_FILES[@]}" -eq 0 ]; then

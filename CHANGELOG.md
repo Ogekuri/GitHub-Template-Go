@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.3](https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/compare/v0.1.0..v0.1.3) - 2026-12-09
+## [0.1.3](https://github.com/Ogekuri/GitHub-Template-Go/compare/v0.1.0..v0.1.3) - 2026-12-09
 ### ⛰️  Features
 - Add static check to scripts/pre-release-check.sh script.
 
@@ -37,7 +37,7 @@
   TST-029 launcher references updated; README.md, REQUIREMENTS.md and WORKFLOW.md aligned.
   Verification: cargo test 60 passed, 0 failed, 4 ignored; cargo geiger reports zero first-party findings.
 
-## [0.1.0](https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0) - 2026-11-30
+## [0.1.0](https://github.com/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0) - 2026-11-30
 ### ⛰️  Features
 - mandate README chapter TODOs and unwrap line-wrapped paragraphs [useReq] *(readme)*
   REQUIREMENTS.md: add DES-091..DES-099 mandating the README.md per-chapter TODO lines with their current placement and instructions, DES-100 mandating no unnecessary line-wrap breaks, and TST-040/TST-041 verification procedures.; README.md: join the six line-wrapped paragraphs (CAUTION blockquote, description block, two version-report notes, upgrade-variants, uninstall) into single lines; all TODO lines unchanged.
@@ -96,7 +96,7 @@
   README tooling section updated accordingly.
 - rework --upgrade argv variants and add --dev alias [useReq] *(upgrade)*
   REQ-003: --upgrade now runs `cargo install githubtemplatego` (no --force).; REQ-032/REQ-036: develop variants run `cargo install [--force] --git
-  https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go --branch develop`.
+  https://github.com/Ogekuri/GitHub-Template-Go --branch develop`.
   REQ-034: --dev accepted as alias of --develop; help and README document it.; management.rs: four argv constants and 4-way upgrade_command selection.; core.rs: dispatch maps --dev and --develop to the same source selector.; Tests updated to the mandated argvs (60 passed, 0 failed).
 - persist only non-default configuration values [useReq] *(config)*
   Store sparse configuration state: prune_default_values removes
@@ -134,8 +134,8 @@
 
 # History
 
-- \[0.1.0\]: https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0
-- \[0.1.3\]: https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.3
+- \[0.1.0\]: https://github.com/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0
+- \[0.1.3\]: https://github.com/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.3
 
-[0.1.0]: https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0
-[0.1.3]: https://github.com/Ogekuri/Ogekuri/GitHub-Template-Go/compare/v0.1.0..v0.1.3
+[0.1.0]: https://github.com/Ogekuri/GitHub-Template-Go/releases/tag/v0.1.0
+[0.1.3]: https://github.com/Ogekuri/GitHub-Template-Go/compare/v0.1.0..v0.1.3
