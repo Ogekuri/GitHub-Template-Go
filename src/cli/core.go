@@ -18,7 +18,7 @@ import (
 // @brief Identify the installed release.
 // @details Updated together with script headers and README by galias.
 // @satisfies DES-072 REQ-002 REQ-012
-const Version = "0.1.3"
+const Version = "0.2.0"
 
 const (
 	program    = "githubtemplatego"

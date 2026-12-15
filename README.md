@@ -10,7 +10,7 @@
 > * **No Support or Feature Requests:** Please **do not** open issues, bug reports, or feature requests. They will not be addressed or accepted at this stage of development.
 > * **No Warranty:** This software is provided **"AS IS"**, without warranty of any kind, express or implied. You may use it strictly for **testing and evaluation purposes** at your own sole risk.
 
-# githubtemplatego / templatego (0.1.3)
+# githubtemplatego / templatego (0.2.0)
 TODO: Once you have renamed the template using scripts/rename-me.sh, update and complete this README.md following the TODO instructions.
 
 TODO: Update the badges and descriptions in this section to reflect the final application's purpose and functionality, without changing the formatting or structure. Keep the menu sections as they are.
@@ -104,7 +104,7 @@ The launcher runs `go run -mod=readonly ./cmd/githubtemplatego` from the reposit
 The full help screen (printed by `--help` or by running the tool with no arguments):
 
 ```text
-Usage: githubtemplatego [command] [options] (0.1.3)
+Usage: githubtemplatego [command] [options] (0.2.0)
 
 Management Commands:
   --upgrade   - Reinstall githubtemplatego on Linux; print manual command elsewhere.
